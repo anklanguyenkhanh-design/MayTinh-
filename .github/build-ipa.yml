@@ -1,0 +1,47 @@
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Find scheme
+        id: scheme
+        run: |
+          SCHEME=$(xcodebuild -list -json | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['project']['schemes'][0])")
+          echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
+          echo "Using scheme: $SCHEME"
+
+      - name: Build archive
+        run: |
+          xcodebuild archive \
+            -project MayTinh.xcodeproj \
+            -scheme "${{ steps.scheme.outputs.scheme }}" \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath build/MayTinh.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Create IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/MayTinh.xcarchive/Products/Applications/*.app build/Payload/
+          cd build
+          zip -r MayTinh-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MayTinh-unsigned-IPA
+          path: build/MayTinh-unsigned.ipa
